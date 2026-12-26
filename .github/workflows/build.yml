@@ -1,0 +1,29 @@
+name: Build Reverb Luna
+on: [push, workflow_dispatch]
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -B build -G "Visual Studio 17 2022" -A x64
+      - run: cmake --build build --config Release --parallel
+      - run: ctest --test-dir build -C Release --output-on-failure
+      - name: Validar VST3 con pluginval
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/download/v1.0.3/pluginval_Windows.zip -OutFile pv.zip
+          Expand-Archive pv.zip pv
+          $p = Start-Process pv\pluginval.exe -Wait -PassThru -NoNewWindow -ArgumentList '--strictness-level 8 --validate-in-process --validate "build\ReverbLuna_artefacts\Release\VST3\Reverb Luna.vst3"'
+          exit $p.ExitCode
+      - name: Crear instalador
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer\ReverbLuna.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ReverbLuna-Windows-x64
+          path: |
+            installer/Output/*.exe
+            build/ReverbLuna_artefacts/Release/VST3/
